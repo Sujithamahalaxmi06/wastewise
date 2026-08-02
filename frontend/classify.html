@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Smart Waste Classifier</title>
+  <!-- TensorFlow.js -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.3.0/dist/tf.min.js"></script>
+
+  <!-- Teachable Machine Image Library -->
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+  <style>
+    /* Your existing styles unchanged */
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f5f6fa;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px;
+    }
+
+    h1 {
+      color: #2f3640;
+    }
+
+    .container {
+      background: #fff;
+      padding: 20px 30px;
+      border-radius: 10px;
+      box-shadow: 0 0 15px rgba(0,0,0,0.1);
+      max-width: 400px;
+      width: 100%;
+    }
+
+    input[type="text"],
+    input[type="file"] {
+      width: 100%;
+      padding: 10px;
+      margin-top: 10px;
+      font-size: 16px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+
+    button {
+      margin-top: 15px;
+      padding: 10px 20px;
+      background-color: #188754;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background-color: #4cd137;
+    }
+
+    #result {
+      margin-top: 20px;
+      font-size: 18px;
+      background-color: #dcdde1;
+      padding: 10px;
+      border-radius: 6px;
+    }
+
+    #awareness {
+      margin-top: 20px;
+      padding: 10px;
+      background-color: #e1f7d5;
+      border-left: 4px solid #44bd32;
+      border-radius: 6px;
+    }
+
+    #tipImage {
+      max-width: 100%;
+      margin-top: 10px;
+      border-radius: 8px;
+    }
+
+    .home-btn-wrapper {
+      margin-top: 30px;
+      text-align: center;
+    }
+
+    .home-btn {
+      background-color: #188754;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-size: 16px;
+      padding: 10px 20px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-block;
+    }
+
+    .home-btn:hover {
+      background-color: #4cd137;
+    }
+  </style>
+</head>
+<body>
+  <h1>Waste Classifier</h1>
+
+  <div class="container">
+    <label for="wasteInput"><strong>Enter waste item name:</strong></label>
+    <input type="text" id="wasteInput" placeholder="e.g., plastic bottle"/>
+    <button id="classifyBtn">Classify</button>
+
+    <br/><br/>
+
+    <label for="imageInput"><strong>Or upload a waste image:</strong></label>
+    <input type="file" id="imageInput" accept="image/*" />
+    <button id="uploadBtn">Classify Image</button>
+
+    <div id="result"></div>
+
+    <div id="awareness" style="display: none;">
+      <h4>Awareness Tip:</h4>
+      <p id="tipText" style="font-style: italic;"></p>
+      <img id="tipImage" src="" alt="Tip Image" />
+    </div>
+  </div>
+
+  <div class="home-btn-wrapper">
+    <a href="index.html" class="home-btn">⬅️ Back to Home</a>
+  </div>
+
+
+  <script>
+  const classifyBtn = document.getElementById('classifyBtn');
+  const uploadBtn = document.getElementById('uploadBtn');
+  const resultDiv = document.getElementById('result');
+  const awarenessDiv = document.getElementById('awareness');
+  const tipText = document.getElementById('tipText');
+  const tipImage = document.getElementById('tipImage');
+
+  const tips = {
+    Recyclable: {
+      text: "Recycle properly to reduce landfill waste. Rinse containers before discarding.",
+      image: "images/recyclable.png"
+    },
+    Biodegradable: {
+      text: "Organic waste is compostable. Consider setting up a compost bin!",
+      image: "images/organic.png"
+    },
+    Hazardous: {
+      text: "Hazardous waste like batteries needs special handling. Don’t toss it in regular bins.",
+      image: "images/hazardous.png"
+    },
+    General: {
+      text: "General waste includes things that can't be recycled. Reduce usage where possible.",
+      image: "images/general.png"
+    }
+  };
+
+  // ✅ Save classification to localStorage
+  function saveLog(waste, category) {
+  fetch('/log', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ waste, category })
+  })
+  .then(response => response.json())
+  .then(data => {
+    console.log("✅ Log saved:", data);
+  })
+  .catch(error => {
+    console.error("❌ Error saving log:", error);
+  });
+}
+
+
+
+  // 🔠 Text input classification
+  classifyBtn.addEventListener('click', () => {
+    const wasteName = document.getElementById('wasteInput').value.trim().toLowerCase();
+    if (!wasteName) {
+      resultDiv.innerHTML = `<p style="color:red;">Please enter a waste item.</p>`;
+      awarenessDiv.style.display = 'none';
+      return;
+    }
+
+    let category = "General";
+    if (wasteName.includes("plastic") || wasteName.includes("can") || wasteName.includes("bottle") || wasteName.includes("glass")) {
+      category = "Recyclable";
+    } else if (wasteName.includes("banana")|| wasteName.includes("food") || wasteName.includes("leaf") || wasteName.includes("apple") || wasteName.includes("orange") || wasteName.includes("fruits")) {
+      category = "Biodegradable";
+    } else if (wasteName.includes("battery") || wasteName.includes("paint") || wasteName.includes("chemical")) {
+      category = "Hazardous";
+    }
+
+    resultDiv.innerHTML = `
+      <h3>Classification Result</h3>
+      <p><strong>Waste:</strong> ${wasteName}</p>
+      <p><strong>Category:</strong> ${category}</p>
+    `;
+
+    const tip = tips[category];
+    tipText.textContent = tip.text;
+    tipImage.src = tip.image;
+    awarenessDiv.style.display = 'block';
+
+    // ✅ Save log
+    saveLog(wasteName, category);
+  });
+
+  // 🖼️ Image classification using Teachable Machine
+  let model, maxPredictions;
+  const modelURL = "https://teachablemachine.withgoogle.com/models/MbtwTV1BC/";
+
+  async function loadModel() {
+    const modelPath = modelURL + "model.json";
+    const metadataPath = modelURL + "metadata.json";
+    model = await tmImage.load(modelPath, metadataPath);
+    maxPredictions = model.getTotalClasses();
+  }
+
+  uploadBtn.addEventListener('click', async () => {
+    const file = document.getElementById("imageInput").files[0];
+    if (!file) {
+      resultDiv.innerHTML = `<p style="color:red;">Please select an image.</p>`;
+      awarenessDiv.style.display = 'none';
+      return;
+    }
+
+    await loadModel();
+
+    const img = document.createElement("img");
+    img.src = URL.createObjectURL(file);
+    img.onload = async () => {
+      const prediction = await model.predict(img);
+      prediction.sort((a, b) => b.probability - a.probability);
+      const topResult = prediction[0];
+      const category = topResult.className;
+      const confidence = (topResult.probability * 100).toFixed(2);
+
+      resultDiv.innerHTML = `
+        <h3>Image Classification Result</h3>
+        <p><strong>Detected Category:</strong> ${category}</p>
+        <p><strong>Confidence:</strong> ${confidence}%</p>
+      `;
+
+      const tip = tips[category] || tips["General"];
+      tipText.textContent = tip.text;
+      tipImage.src = tip.image;
+      awarenessDiv.style.display = 'block';
+
+      // ✅ Save log with label "Image Upload"
+      saveLog("Image Upload", category);
+    };
+  });
+</script>
+
+</body>
+</html> 

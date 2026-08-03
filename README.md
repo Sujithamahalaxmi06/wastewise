@@ -67,5 +67,4 @@ Screenshots will be added soon.
 
 ## 👩‍💻 Developer
 
-Sujitha Mahalaxmi
-Keerthana M
+Sujitha Mahalaxmi || Keerthana M
